@@ -1,0 +1,14 @@
+name = "vital-status-disparador"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+REPO = "matheusffer/VitalStatus"
+WORKFLOW = "sonda.yml"
+REF = "main"
+
+# O token NÃO fica aqui: wrangler secret put GITHUB_TOKEN
