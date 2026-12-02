@@ -91,9 +91,29 @@ Os alertas são disparados **apenas em mudança de estado** (abertura, mudança 
 3. No provedor de DNS do domínio `vitalerp.tech`, crie um registro `CNAME` para `status` apontando para `<usuario-ou-org>.github.io`.
 4. Em **Settings > Pages > Custom domain**, confirme `status.vitalerp.tech` (o arquivo `site/CNAME` já define o domínio) e marque **Enforce HTTPS**.
 
+## Disparador (Cloudflare Worker)
+
+O `schedule` do GitHub Actions não serve para "tempo real": medimos execuções agendadas de 8 em 8 horas em repositório público. Por isso um Worker do Cloudflare (`worker/`) chama a API do GitHub a cada 5 minutos e dispara o `sonda.yml` (`workflow_dispatch`). O cron do workflow continua como reserva. O Worker só dispara: quem checa, grava o estado e publica a página é o workflow.
+
+Não mexe em DNS: o domínio continua na Hostinger apontando para o GitHub Pages.
+
+**Instalação (uma vez)**
+
+1. No GitHub, crie um token *fine-grained* (Settings, Developer settings, Personal access tokens): repositório só `matheusffer/VitalStatus`, permissão **Actions: Read and write** (e nada mais), com validade de 1 ano.
+2. Na pasta `worker/`, entre na conta Cloudflare: `npx wrangler login`.
+3. Cadastre o token como segredo: `npx wrangler secret put GITHUB_TOKEN` (cole quando pedir).
+4. Publique: `npx wrangler deploy`.
+5. Confira na aba Actions: devem aparecer execuções `workflow_dispatch` a cada 5 minutos.
+
+**Operação**
+
+- Token vencido ou revogado: o Worker falha com HTTP 401/403/404 (aparece em *Workers, vital-status-disparador, Logs/Observability*) e a página passa a mostrar "verificações atrasadas". Gere outro token e rode o passo 3 de novo.
+- Renove o token antes de vencer (anote a data).
+- Para mudar a frequência, edite `crons` em `worker/wrangler.toml` e rode `npx wrangler deploy`.
+
 ## Limitações conhecidas
 
-- O `schedule` (`cron`) do GitHub Actions é *best-effort*: em horários de maior carga do GitHub, uma rodada pode atrasar alguns minutos.
+- O `schedule` (`cron`) do GitHub Actions é *best-effort* e pouco confiável em repo público (chegou a 8 h entre execuções): o disparo a cada 5 minutos vem do Worker do Cloudflare (seção acima); o cron do workflow fica só como reserva.
 - **O GitHub desativa workflows agendados de repositório público após 60 dias sem atividade** (commits, PRs ou execuções manuais): se a página passar a exibir o aviso de verificações atrasadas, abra a aba **Actions** no repositório e reative o workflow (ou execute manualmente via *Run workflow*).
 - Se o próprio runner do GitHub Actions ficar sem acesso à internet (falha na checagem de `padroes.urlControle`), a sonda ignora a rodada e preserva o estado anterior, evitando alarme falso de queda geral.
 - Com intervalo de 5 minutos e `falhasParaConfirmar: 2`, a detecção de incidentes leva até ~10 minutos por escolha, para evitar alarmes falsos por oscilação momentânea.
