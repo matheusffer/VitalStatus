@@ -192,6 +192,9 @@ export function calcularUptime90d(
   return Math.round(clamped * 10000) / 100;
 }
 
+/** Até quantos minutos fora, no dia, a barra ainda é âmbar ("queda breve") em vez de vermelha. */
+export const QUEDA_BREVE_MAX_MIN = 15;
+
 export function construirBarra90d(
   diario: Record<string, { total: number; degradado: number; fora: number; manutencao: number }> | undefined,
   dias: readonly string[],
@@ -223,12 +226,16 @@ export function construirBarra90d(
     let label = `${data}: operacional`;
 
     if (d.fora > 0) {
-      estado = "fora";
+      // Queda de poucos minutos (um ou dois ciclos de checagem) pinta a barra de âmbar, não
+      // de vermelho; o texto continua dizendo quantos minutos foram. Vermelho fica para o
+      // dia em que o serviço ficou fora por um tempo que o cliente notaria.
+      estado = minFora <= QUEDA_BREVE_MAX_MIN ? "degradado" : "fora";
       diasComProblemas += 1;
+      const brevidade = estado === "degradado" ? " (queda breve)" : "";
       label =
         minDegradado > 0
-          ? `${data}: ${minFora} min fora do ar e ${minDegradado} min com instabilidade`
-          : `${data}: ${minFora} min fora do ar`;
+          ? `${data}: ${minFora} min fora do ar${brevidade} e ${minDegradado} min com instabilidade`
+          : `${data}: ${minFora} min fora do ar${brevidade}`;
     } else if (d.degradado > 0) {
       estado = "degradado";
       diasComProblemas += 1;

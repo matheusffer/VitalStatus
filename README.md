@@ -105,6 +105,21 @@ Não mexe em DNS: o domínio continua na Hostinger apontando para o GitHub Pages
 4. Publique: `npx wrangler deploy`.
 5. Confira na aba Actions: devem aparecer execuções `workflow_dispatch` a cada 5 minutos.
 
+**Segunda opinião (contra incidente falso)**
+
+Em 14/12/2026 o runner do GitHub ficou ~10 min sem alcançar ERP, Via Supply e Vendas Ativa ao mesmo tempo, enquanto PDV e Talk respondiam. O log do Traefik do ERP confirmou que os pedidos da sonda nem chegaram à VPS (e o ERP respondia 200 à própria VPS), mas a página registrou incidente e pintou as barras de vermelho. Por isso o Worker, que sai de outra rede, também checa:
+
+1. A cada tick, o Worker lê `status.config.json` da `main` (se o GitHub falhar, usa a cópia embutida no deploy) e roda **a mesma checagem** de `scripts/lib/check.ts`.
+2. Manda o resultado no input `externo` do `workflow_dispatch`. Execução manual, cron e push não têm esse input: valem só as checagens do runner.
+3. A sonda (`scripts/lib/externo.ts`) aplica **"melhor de duas"**: se o Worker viu o componente *melhor* que o runner, vale o do Worker. O contrário nunca vale: o Worker vendo falha onde o runner viu ok não abre incidente. Quando o Worker corrige, o log do run mostra `[EXTERNO] <id>: a sonda viu 'fora', o Worker viu 'ok'`.
+4. Um serviço só conta como com problema quando **os dois pontos** falham. Queda real continua sendo detectada. Queda visível só de uma região não é.
+5. O veredito vale por 5 min (reexecutar um run antigo não reaproveita o do passado) e, se for inválido, a sonda segue só com a checagem local e diz isso no log.
+6. Se a checagem do Worker quebrar, ele dispara a sonda do mesmo jeito, sem o input. Se o GitHub recusar o input (HTTP 422, workflow ainda sem ele), o Worker redispara sem o input.
+
+Componente novo no `status.config.json` entra na segunda opinião sem redeploy. Mudança em `worker/` ou em `scripts/lib/check.ts` (a lógica de checagem do Worker) exige `npx wrangler deploy`. Ordem segura numa mudança que mexe nos dois lados: mergear a PR primeiro, depois publicar o Worker.
+
+**Barras de 90 dias**: dia com até 15 min fora (`QUEDA_BREVE_MAX_MIN` em `scripts/lib/estado-exibicao.ts`) fica âmbar, com o texto "N min fora do ar (queda breve)". Vermelho só acima disso. O uptime em % não muda.
+
 **Operação**
 
 - Token vencido ou revogado: o Worker falha com HTTP 401/403/404 (aparece em *Workers, vital-status-disparador, Logs/Observability*) e a página passa a mostrar "verificações atrasadas". Gere outro token e rode o passo 3 de novo.

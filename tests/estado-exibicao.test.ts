@@ -95,6 +95,28 @@ describe("construirBarra90d", () => {
     expect(porDia.get("2026-11-19")?.estado).toBe("ok");
     expect(diasComProblemas).toBe(2);
   });
+
+  it("queda breve (até 15 min no dia) pinta de âmbar, mantém os minutos no texto e conta como dia com problema", () => {
+    const { barra, diasComProblemas } = construirBarra90d(
+      {
+        // 2 checagens de 5 min fora em 290 = ~10 min
+        "2026-11-17": { total: 290, degradado: 0, fora: 2, manutencao: 0 },
+        // 3 de 290 = ~15 min: ainda é queda breve (limite inclusivo)
+        "2026-11-18": { total: 288, degradado: 0, fora: 3, manutencao: 0 },
+        // 4 de 288 = 20 min: vermelho
+        "2026-11-19": { total: 288, degradado: 0, fora: 4, manutencao: 0 },
+      },
+      dias,
+    );
+    const porDia = new Map(barra.map((b) => [b.dia, b]));
+    expect(porDia.get("2026-11-17")?.estado).toBe("degradado");
+    expect(porDia.get("2026-11-17")?.minFora).toBe(10);
+    expect(porDia.get("2026-11-17")?.label).toBe("17/11/2026: 10 min fora do ar (queda breve)");
+    expect(porDia.get("2026-11-18")?.estado).toBe("degradado");
+    expect(porDia.get("2026-11-19")?.estado).toBe("fora");
+    expect(porDia.get("2026-11-19")?.label).toBe("19/11/2026: 20 min fora do ar");
+    expect(diasComProblemas).toBe(3);
+  });
 });
 
 describe("derivarEstadoExibicao", () => {
