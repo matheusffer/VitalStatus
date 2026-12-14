@@ -213,7 +213,7 @@
         return { tom: tom, word: word, frase: frase };
       }
 
-      setInterval(function () {
+      function buscarEstado() {
         try {
           fetch("status.json", { cache: "no-store" })
             .then(function (resp) {
@@ -242,7 +242,19 @@
             })
             .catch(function () {});
         } catch (_) {}
-      }, 60000);
+      }
+
+      setInterval(buscarEstado, 60000);
+
+      /* Aba em segundo plano tem timer adiado ou congelado pelo navegador: sem isto, quem
+         volta a ela vê o estado e o aviso de "verificações atrasadas" de horas atrás. */
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") buscarEstado();
+      });
+      window.addEventListener("pageshow", function (ev) {
+        if (ev.persisted) buscarEstado();
+      });
+      window.addEventListener("online", buscarEstado);
     }
   } catch (_) {}
 })();

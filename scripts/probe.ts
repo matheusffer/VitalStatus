@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { checarTudo } from "./lib/check";
 import { carregarManutencoes, componentesEmManutencao } from "./lib/conteudo";
 import { aplicar, estadoVazio, listaComponentes } from "./lib/engine";
+import { combinar, lerExterno } from "./lib/externo";
 import { enviar, montarMensagem } from "./lib/telegram";
 import type { Config, Estado, Evento, Incidente, Resultado } from "./lib/types";
 
@@ -16,6 +17,8 @@ export interface OpcoesProbe {
   agora?: Date;
   checar?: (config: Config) => Promise<Record<string, Resultado>>;
   controle?: (url: string) => Promise<boolean>;
+  /** Veredito do Worker (JSON). Sem isto, lê `VEREDICTO_EXTERNO` do ambiente. */
+  externo?: string;
   enviarMsg?: typeof enviar;
   log?: (linha: string) => void;
 }
@@ -186,7 +189,19 @@ export async function rodar(opts: OpcoesProbe = {}): Promise<{
     }
   }
 
-  const resultados = await checar(config);
+  const locais = await checar(config);
+
+  // Segunda opinião (Worker do Cloudflare): ver scripts/lib/externo.ts.
+  const textoExterno = opts.externo ?? process.env.VEREDICTO_EXTERNO;
+  const externo = lerExterno(textoExterno, agora);
+  if (textoExterno?.trim() && !externo) {
+    log("[EXTERNO] veredito do Worker ignorado (inválido ou antigo demais); vale só a checagem local");
+  }
+  const { resultados, correcoes } = combinar(locais, externo);
+  for (const c of correcoes) {
+    log(`[EXTERNO] ${c.id}: a sonda viu '${c.local}', o Worker viu '${c.externo}'; vale o do Worker`);
+  }
+
   const { estado, eventos } = aplicar(anterior, config, resultados, agora, emManutencao);
 
   for (const { comp } of listaComponentes(config)) {

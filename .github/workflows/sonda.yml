@@ -16,6 +16,14 @@ on:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
+    inputs:
+      # Preenchido pelo Worker do Cloudflare (segunda opinião da checagem). Vazio em
+      # execução manual, no cron e no push: aí vale só a checagem do runner.
+      externo:
+        description: "Veredito do Worker (JSON). Deixe vazio em execução manual."
+        required: false
+        default: ""
+        type: string
   push:
     branches:
       - main
@@ -70,6 +78,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           ALERT_CHAT_ID: ${{ secrets.ALERT_CHAT_ID }}
           ALERT_THREAD_ID: ${{ secrets.ALERT_THREAD_ID }}
+          VEREDICTO_EXTERNO: ${{ inputs.externo }}
         run: npm run probe
 
       - name: Salvar estado na branch órfã data

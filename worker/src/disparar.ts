@@ -10,13 +10,17 @@ export interface OpcoesDisparo {
   workflow: string;
   /** Branch (ref) que o workflow roda. */
   ref: string;
+  /** Inputs do `workflow_dispatch` (ex.: `externo`, o veredito do Worker). */
+  inputs?: Record<string, string>;
   fetch?: typeof fetch;
 }
 
-export async function dispararSonda(o: OpcoesDisparo): Promise<void> {
+async function postar(o: OpcoesDisparo, inputs: Record<string, string> | undefined): Promise<Response> {
   const f = o.fetch ?? fetch;
   const url = `https://api.github.com/repos/${o.repo}/actions/workflows/${o.workflow}/dispatches`;
-  const resp = await f(url, {
+  const corpo: { ref: string; inputs?: Record<string, string> } = { ref: o.ref };
+  if (inputs && Object.keys(inputs).length > 0) corpo.inputs = inputs;
+  return f(url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${o.token}`,
@@ -25,8 +29,18 @@ export async function dispararSonda(o: OpcoesDisparo): Promise<void> {
       "User-Agent": "vital-status-disparador",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ ref: o.ref }),
+    body: JSON.stringify(corpo),
   });
+}
+
+export async function dispararSonda(o: OpcoesDisparo): Promise<void> {
+  let resp = await postar(o, o.inputs);
+  // 422 com inputs = o workflow da `main` ainda não declara o input (Worker publicado antes
+  // do merge). Dispara sem ele: a página continua em tempo real, só sem a segunda opinião.
+  if (resp.status === 422 && o.inputs && Object.keys(o.inputs).length > 0) {
+    console.warn("GitHub recusou os inputs (HTTP 422); disparando a sonda sem a segunda opinião");
+    resp = await postar(o, undefined);
+  }
   // 204 = disparado. Qualquer outra coisa vira erro, para aparecer como falha no painel do Cloudflare.
   if (resp.status !== 204) {
     const corpo = (await resp.text().catch(() => "")).slice(0, 300);
